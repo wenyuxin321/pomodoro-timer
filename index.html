@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>番茄时钟</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --focus: #e94560;
+      --break: #0f3460;
+      --break-accent: #53d8a0;
+      --text: #eee;
+      --text-dim: #888;
+      --ring-bg: rgba(255,255,255,0.06);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+      -webkit-app-region: no-drag;
+    }
+
+    .app {
+      width: 320px; height: 460px;
+      margin: 10px auto;
+      background: var(--bg);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 24px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Drag handle */
+    .drag-handle {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 28px;
+      -webkit-app-region: drag;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 12px;
+      gap: 6px;
+    }
+
+    .win-btn {
+      -webkit-app-region: no-drag;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      opacity: 0.6;
+    }
+    .win-btn:hover { opacity: 1; }
+    .win-btn.min { background: #fbbf24; }
+    .win-btn.close { background: #ef4444; }
+    .win-btn.pin { background: #53d8a0; }
+
+    /* Timer circle */
+    .timer-container {
+      position: relative;
+      width: 220px; height: 220px;
+      margin-top: 12px;
+    }
+
+    .timer-ring {
+      transform: rotate(-90deg);
+      width: 220px; height: 220px;
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: var(--ring-bg);
+      stroke-width: 8;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--focus);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.3s;
+    }
+
+    .ring-progress.break {
+      stroke: var(--break-accent);
+    }
+
+    .time-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .time {
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+      font-family: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', monospace;
+    }
+
+    .mode-label {
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    /* Mode tabs */
+    .mode-tabs {
+      display: flex;
+      gap: 4px;
+      margin-top: 16px;
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 4px;
+    }
+
+    .mode-tab {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+
+    .mode-tab.active {
+      background: var(--focus);
+      color: white;
+      font-weight: 600;
+    }
+
+    .mode-tab.break-active {
+      background: var(--break-accent);
+      color: #1a1a2e;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .btn-play {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      border: none;
+      background: var(--focus);
+      color: white;
+      font-size: 22px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(233,69,96,0.4);
+    }
+
+    .btn-play:hover { transform: scale(1.05); }
+    .btn-play:active { transform: scale(0.95); }
+    .btn-play.break-btn { background: var(--break-accent); box-shadow: 0 4px 20px rgba(83,216,160,0.4); }
+    .btn-play.paused { background: #fbbf24; box-shadow: 0 4px 20px rgba(251,191,36,0.4); }
+
+    .btn-secondary {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.15);
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(255,255,255,0.4);
+      color: var(--text);
+    }
+
+    /* Session counter */
+    .sessions {
+      display: flex;
+      gap: 6px;
+      margin-top: 14px;
+      align-items: center;
+    }
+
+    .tomato-dot {
+      font-size: 14px;
+      opacity: 0.3;
+      transition: opacity 0.3s;
+    }
+    .tomato-dot.done { opacity: 1; }
+
+    .session-count {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-left: 6px;
+    }
+
+    /* Bottom bar */
+    .bottom-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .icon-btn {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      border: none;
+      background: var(--surface);
+      color: var(--text-dim);
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover { color: var(--text); background: rgba(255,255,255,0.1); }
+    .icon-btn.active { color: var(--break-accent); background: rgba(83,216,160,0.15); }
+
+    /* Settings panel */
+    .settings-panel {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      border-radius: 20px;
+      flex-direction: column;
+      align-items: center;
+      padding: 50px 24px 24px;
+      z-index: 10;
+    }
+    .settings-panel.show { display: flex; }
+
+    .settings-panel h3 {
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 20px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .setting-row label {
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    .setting-row input {
+      width: 60px;
+      background: var(--surface);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: var(--text);
+      font-size: 13px;
+      text-align: center;
+      font-family: inherit;
+    }
+
+    .btn-close-settings {
+      position: absolute;
+      top: 16px; right: 20px;
+      background: none; border: none;
+      color: var(--text-dim); font-size: 20px; cursor: pointer;
+    }
+    .btn-close-settings:hover { color: var(--text); }
+
+    .btn-save {
+      margin-top: 20px;
+      padding: 8px 32px;
+      border-radius: 8px;
+      border: none;
+      background: var(--focus);
+      color: white;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    /* Audio element hidden */
+    #audio-player { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Drag handle -->
+    <div class="drag-handle">
+      <button class="win-btn pin" id="btn-pin" title="置顶"></button>
+      <button class="win-btn min" id="btn-min" title="最小化"></button>
+      <button class="win-btn close" id="btn-close" title="关闭到托盘"></button>
+    </div>
+
+    <!-- Timer -->
+    <div class="timer-container">
+      <svg class="timer-ring" viewBox="0 0 220 220">
+        <circle class="ring-bg" cx="110" cy="110" r="100"/>
+        <circle class="ring-progress" id="ring" cx="110" cy="110" r="100"
+          stroke-dasharray="628.32" stroke-dashoffset="0"/>
+      </svg>
+      <div class="time-display">
+        <span class="time" id="time">25:00</span>
+        <span class="mode-label" id="mode-label">专注</span>
+      </div>
+    </div>
+
+    <!-- Mode tabs -->
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="focus">🍅 专注</button>
+      <button class="mode-tab" data-mode="shortBreak">☕ 短休</button>
+      <button class="mode-tab" data-mode="longBreak">🌿 长休</button>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn-secondary" id="btn-reset" title="重置">↺</button>
+      <button class="btn-play" id="btn-play" title="开始">▶</button>
+      <button class="btn-secondary" id="btn-skip" title="跳过">⏭</button>
+    </div>
+
+    <!-- Sessions -->
+    <div class="sessions" id="sessions">
+      <span class="tomato-dot">🍅</span>
+      <span class="tomato-dot">🍅</span>
+      <span class="tomato-dot">🍅</span>
+      <span class="tomato-dot">🍅</span>
+      <span class="session-count">0/4</span>
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="bottom-bar">
+      <button class="icon-btn" id="btn-settings" title="设置">⚙</button>
+      <button class="icon-btn" id="btn-always-top" title="窗口置顶">📌</button>
+    </div>
+
+    <!-- Settings panel -->
+    <div class="settings-panel" id="settings-panel">
+      <button class="btn-close-settings" id="btn-close-settings">✕</button>
+      <h3>⚙ 设置</h3>
+      <div class="setting-row">
+        <label>🍅 专注时长 (分钟)</label>
+        <input type="number" id="set-focus" value="25" min="1" max="120">
+      </div>
+      <div class="setting-row">
+        <label>☕ 短休时长 (分钟)</label>
+        <input type="number" id="set-short" value="5" min="1" max="60">
+      </div>
+      <div class="setting-row">
+        <label>🌿 长休时长 (分钟)</label>
+        <input type="number" id="set-long" value="15" min="1" max="60">
+      </div>
+      <div class="setting-row">
+        <label>🔁 长休间隔 (次)</label>
+        <input type="number" id="set-interval" value="4" min="1" max="10">
+      </div>
+      <button class="btn-save" id="btn-save-settings">保存</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
